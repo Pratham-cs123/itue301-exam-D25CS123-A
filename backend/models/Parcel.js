@@ -9,7 +9,7 @@ const parcelSchema = new mongoose.Schema({
   serviceType: { type: String, enum: ['standard', 'express'], default: 'standard' },
   charge: { type: Number, required: true, min: 0 },
   status: { type: String, enum: ['booked', 'in-transit', 'out-for-delivery', 'delivered', 'cancelled'], default: 'booked' },
-}, { timestamps: true, collection: 'parcels' });
+}, { timestamps: true, collection: 'Parcel' });
 
 parcelSchema.index({ customerId: 1, createdAt: -1 });
 

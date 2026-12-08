@@ -13,6 +13,6 @@ const customerSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false, minlength: 8 },
   phone: { type: String, trim: true, match: [/^[+\d][\d\s()-]{6,19}$/, 'Enter a valid phone number'] },
   role: { type: String, enum: ['customer', 'agent', 'admin'], default: 'customer' },
-}, { timestamps: true, collection: 'customers' });
+}, { timestamps: true, collection: 'Customer' });
 
 module.exports = mongoose.model('Customer', customerSchema);
