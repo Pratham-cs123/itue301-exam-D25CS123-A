@@ -269,4 +269,132 @@ describe('SwiftParcel Agent Module Frontend', () => {
     fireEvent.click(screen.getByRole('tab', { name: /hub management/i }));
     expect(await screen.findByText(/no hubs available/i)).toBeInTheDocument();
   });
+
+  it('displays live pricing rules and cost breakup on the booking page', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (url.endsWith('/hubs')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: { hubs: sampleHubs } }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderApp(['/book'], {
+      token: 'customer-jwt',
+      role: 'customer',
+      customer: { id: 'c1', name: 'Alice', role: 'customer' },
+    });
+
+    expect(await screen.findByRole('heading', { name: /pricing rules/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /cost breakup/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/weight \(kg\)/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/service type/i), { target: { value: 'express' } });
+
+    expect(screen.getByText(/₹50 base \+ ₹40 \(2 kg × ₹20\) × 1\.5 express/i)).toBeInTheDocument();
+    expect(screen.getByText('+ ₹45')).toBeInTheDocument();
+    expect(screen.getAllByText('₹135').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('filters My Parcels using the search bar', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (url.endsWith('/parcels/my')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: { parcels: sampleParcels } }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderApp(['/my-parcels'], {
+      token: 'customer-jwt',
+      role: 'customer',
+      customer: { id: 'c1', name: 'Alice', role: 'customer' },
+    });
+
+    expect(await screen.findByText('SP1001')).toBeInTheDocument();
+    expect(screen.getByText('SP1002')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/search parcels/i), { target: { value: 'Delhi' } });
+    expect(screen.queryByText('SP1001')).not.toBeInTheDocument();
+    expect(screen.getByText('SP1002')).toBeInTheDocument();
+  });
+
+  it('allows agent to search, add, and remove hubs', async () => {
+    let hubsState = JSON.parse(JSON.stringify(sampleHubs));
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, options = {}) => {
+      if (url.endsWith('/parcels')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: { parcels: [] } }),
+        });
+      }
+      if (url.endsWith('/hubs') && (!options.method || options.method === 'GET')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: { hubs: hubsState } }),
+        });
+      }
+      if (url.endsWith('/hubs') && options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        const created = { _id: 'hub3', ...body };
+        hubsState = [...hubsState, created];
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: async () => ({ success: true, data: { hub: created } }),
+        });
+      }
+      if (url.endsWith('/hubs/hub3') && options.method === 'DELETE') {
+        const removed = hubsState.find((h) => h._id === 'hub3');
+        hubsState = hubsState.filter((h) => h._id !== 'hub3');
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: { hub: removed } }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderApp(['/agent'], {
+      token: 'agent-jwt',
+      role: 'agent',
+      customer: { id: 'a1', name: 'Ops Agent', role: 'agent' },
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /hub management/i }));
+    expect(await screen.findByText('Ahmedabad Central')).toBeInTheDocument();
+
+    // Add a new hub
+    fireEvent.click(screen.getByRole('button', { name: /^add hub$/i }));
+    fireEvent.change(screen.getByLabelText(/hub name/i), { target: { value: 'Rajkot Hub' } });
+    fireEvent.change(screen.getByLabelText(/^city$/i), { target: { value: 'Rajkot' } });
+    fireEvent.change(screen.getByLabelText(/pincode/i), { target: { value: '360001' } });
+    fireEvent.click(screen.getByRole('button', { name: /create hub/i }));
+
+    expect(await screen.findByText(/hub rajkot hub added/i)).toBeInTheDocument();
+    expect(screen.getByText('Rajkot Hub')).toBeInTheDocument();
+
+    // Search for Rajkot Hub
+    fireEvent.change(screen.getByLabelText(/search hubs/i), { target: { value: 'Rajkot' } });
+    expect(screen.queryByText('Ahmedabad Central')).not.toBeInTheDocument();
+    expect(screen.getByText('Rajkot Hub')).toBeInTheDocument();
+
+    // Remove Rajkot Hub with confirmation
+    fireEvent.click(screen.getByRole('button', { name: /remove hub/i }));
+    expect(screen.getByText(/remove rajkot hub\?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /confirm remove/i }));
+
+    expect(await screen.findByText(/hub rajkot hub removed/i)).toBeInTheDocument();
+    expect(screen.queryByText('Rajkot Hub')).not.toBeInTheDocument();
+  });
 });

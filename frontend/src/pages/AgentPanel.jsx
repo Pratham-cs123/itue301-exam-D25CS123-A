@@ -53,9 +53,13 @@ export default function AgentPanel() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [hubSearchQuery, setHubSearchQuery] = useState('');
   const [updatingParcelId, setUpdatingParcelId] = useState('');
-  const [confirmingHubId, setConfirmingHubId] = useState('');
+  const [confirmHubAction, setConfirmHubAction] = useState(null);
   const [updatingHubId, setUpdatingHubId] = useState('');
+  const [showAddHub, setShowAddHub] = useState(false);
+  const [addingHub, setAddingHub] = useState(false);
+  const [newHub, setNewHub] = useState({ name: '', city: '', pincode: '', isOperational: true });
   const [feedback, setFeedback] = useState(null);
 
   const handleUnauthorized = useCallback(() => {
@@ -120,10 +124,24 @@ export default function AgentPanel() {
     const normalizedSearch = searchQuery.trim().toLowerCase();
     return parcels.filter((parcel) => {
       const matchesStatus = statusFilter === 'All' || parcel.status === statusFilter;
-      const matchesSearch = !normalizedSearch || parcel.trackingId.toLowerCase().includes(normalizedSearch);
+      const matchesSearch = !normalizedSearch
+        || parcel.trackingId.toLowerCase().includes(normalizedSearch)
+        || (parcel.destinationCity || '').toLowerCase().includes(normalizedSearch)
+        || (parcel.customerId?.name || '').toLowerCase().includes(normalizedSearch)
+        || (parcel.originHubId?.name || '').toLowerCase().includes(normalizedSearch);
       return matchesStatus && matchesSearch;
     });
   }, [parcels, searchQuery, statusFilter]);
+
+  const filteredHubs = useMemo(() => {
+    const normalizedSearch = hubSearchQuery.trim().toLowerCase();
+    return hubs.filter((hub) => {
+      if (!normalizedSearch) return true;
+      return hub.name.toLowerCase().includes(normalizedSearch)
+        || hub.city.toLowerCase().includes(normalizedSearch)
+        || (hub.pincode || '').toLowerCase().includes(normalizedSearch);
+    });
+  }, [hubs, hubSearchQuery]);
 
   async function handleAdvanceStatus(parcel) {
     const nextStatus = NEXT_STATUS[parcel.status];
@@ -187,7 +205,7 @@ export default function AgentPanel() {
       }
       const updatedHub = body.data.hub;
       setHubs((current) => current.map((item) => (item._id === hub._id ? updatedHub : item)));
-      setConfirmingHubId('');
+      setConfirmHubAction(null);
       setFeedback({
         type: 'success',
         message: `${updatedHub.name} is now ${updatedHub.isOperational ? 'active' : 'inactive'}.`,
@@ -196,6 +214,77 @@ export default function AgentPanel() {
       setFeedback({
         type: 'error',
         message: error.message || 'Could not update hub status.',
+      });
+    } finally {
+      setUpdatingHubId('');
+    }
+  }
+
+  async function handleAddHub(event) {
+    event.preventDefault();
+    setAddingHub(true);
+    setFeedback(null);
+    try {
+      const response = await fetch(`${API_URL}/hubs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newHub),
+      });
+      if (response.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(body.message || 'Could not add hub.');
+      }
+      const createdHub = body.data.hub;
+      setHubs((current) => [...current, createdHub].sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name)));
+      setNewHub({ name: '', city: '', pincode: '', isOperational: true });
+      setShowAddHub(false);
+      setFeedback({
+        type: 'success',
+        message: `Hub ${createdHub.name} added.`,
+      });
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        message: error.message || 'Could not add hub.',
+      });
+    } finally {
+      setAddingHub(false);
+    }
+  }
+
+  async function handleRemoveHub(hub) {
+    setUpdatingHubId(hub._id);
+    setFeedback(null);
+    try {
+      const response = await fetch(`${API_URL}/hubs/${hub._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(body.message || 'Could not remove hub.');
+      }
+      setHubs((current) => current.filter((item) => item._id !== hub._id));
+      setConfirmHubAction(null);
+      setFeedback({
+        type: 'success',
+        message: `Hub ${hub.name} removed.`,
+      });
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        message: error.message || 'Could not remove hub.',
       });
     } finally {
       setUpdatingHubId('');
@@ -267,7 +356,7 @@ export default function AgentPanel() {
                 type="search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="e.g. SP17..."
+                placeholder="e.g. SP17..., Mumbai, Alice"
               />
             </label>
             <label className="filter-label">
@@ -392,7 +481,23 @@ export default function AgentPanel() {
 
       {activeTab === 'hubs' && (
         <section role="tabpanel" aria-label="Hub management">
-          <div className="agent-controls agent-controls-end">
+          <div className="agent-controls">
+            <label className="search-label">
+              Search hubs
+              <input
+                type="search"
+                value={hubSearchQuery}
+                onChange={(event) => setHubSearchQuery(event.target.value)}
+                placeholder="Search hub name, city, or pincode..."
+              />
+            </label>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setShowAddHub((open) => !open)}
+            >
+              {showAddHub ? 'Close form' : 'Add hub'}
+            </button>
             <button
               type="button"
               className="button button-outline"
@@ -402,6 +507,74 @@ export default function AgentPanel() {
               {loadingHubs ? 'Refreshing...' : 'Refresh hubs'}
             </button>
           </div>
+
+          {showAddHub && (
+            <section className="panel add-hub-panel" aria-label="Add a new hub">
+              <h2>Add new hub</h2>
+              <form className="form-stack" onSubmit={handleAddHub}>
+                <div className="form-grid">
+                  <label>
+                    Hub name
+                    <input
+                      name="name"
+                      value={newHub.name}
+                      onChange={(event) => setNewHub({ ...newHub, name: event.target.value })}
+                      required
+                      maxLength={100}
+                      placeholder="e.g. Rajkot Hub"
+                    />
+                  </label>
+                  <label>
+                    City
+                    <input
+                      name="city"
+                      value={newHub.city}
+                      onChange={(event) => setNewHub({ ...newHub, city: event.target.value })}
+                      required
+                      maxLength={80}
+                      placeholder="e.g. Rajkot"
+                    />
+                  </label>
+                  <label>
+                    Pincode
+                    <input
+                      name="pincode"
+                      value={newHub.pincode}
+                      onChange={(event) => setNewHub({ ...newHub, pincode: event.target.value })}
+                      required
+                      pattern="\d{6}"
+                      maxLength={6}
+                      placeholder="e.g. 360001"
+                    />
+                  </label>
+                  <label>
+                    Operational status
+                    <select
+                      name="isOperational"
+                      value={newHub.isOperational ? 'true' : 'false'}
+                      onChange={(event) => setNewHub({ ...newHub, isOperational: event.target.value === 'true' })}
+                    >
+                      <option value="true">Active</option>
+                      <option value="false">Inactive</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="add-hub-actions">
+                  <button type="submit" className="button button-primary button-small" disabled={addingHub}>
+                    {addingHub ? 'Adding...' : 'Create hub'}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-quiet button-small"
+                    disabled={addingHub}
+                    onClick={() => setShowAddHub(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
 
           {loadingHubs && <p className="loading-panel" role="status">Loading hubs...</p>}
 
@@ -416,16 +589,17 @@ export default function AgentPanel() {
             </div>
           )}
 
-          {!loadingHubs && !hubsError && hubs.length === 0 && (
+          {!loadingHubs && !hubsError && filteredHubs.length === 0 && (
             <section className="empty-state">
-              <h2>No hubs available.</h2>
+              <h2>{hubs.length ? 'No hubs match your search.' : 'No hubs available.'}</h2>
             </section>
           )}
 
-          {!loadingHubs && !hubsError && hubs.length > 0 && (
+          {!loadingHubs && !hubsError && filteredHubs.length > 0 && (
             <div className="hub-list">
-              {hubs.map((hub) => {
-                const isConfirming = confirmingHubId === hub._id;
+              {filteredHubs.map((hub) => {
+                const isConfirmingToggle = confirmHubAction?.id === hub._id && confirmHubAction?.type === 'toggle';
+                const isConfirmingRemove = confirmHubAction?.id === hub._id && confirmHubAction?.type === 'remove';
                 const isUpdating = updatingHubId === hub._id;
                 const nextAction = hub.isOperational ? 'inactive' : 'active';
 
@@ -442,16 +616,28 @@ export default function AgentPanel() {
                     </div>
 
                     <div className="hub-card-actions">
-                      {!isConfirming ? (
-                        <button
-                          type="button"
-                          className="button button-outline button-small"
-                          disabled={isUpdating}
-                          onClick={() => setConfirmingHubId(hub._id)}
-                        >
-                          {hub.isOperational ? 'Deactivate hub' : 'Activate hub'}
-                        </button>
-                      ) : (
+                      {!isConfirmingToggle && !isConfirmingRemove && (
+                        <>
+                          <button
+                            type="button"
+                            className="button button-outline button-small"
+                            disabled={isUpdating}
+                            onClick={() => setConfirmHubAction({ id: hub._id, type: 'toggle' })}
+                          >
+                            {hub.isOperational ? 'Deactivate hub' : 'Activate hub'}
+                          </button>
+                          <button
+                            type="button"
+                            className="button button-danger button-small"
+                            disabled={isUpdating}
+                            onClick={() => setConfirmHubAction({ id: hub._id, type: 'remove' })}
+                          >
+                            Remove hub
+                          </button>
+                        </>
+                      )}
+
+                      {isConfirmingToggle && (
                         <div className="confirm-inline" role="group" aria-label={`Confirm status change for ${hub.name}`}>
                           <span className="confirm-prompt">Mark {hub.name} as {nextAction}?</span>
                           <button
@@ -466,7 +652,29 @@ export default function AgentPanel() {
                             type="button"
                             className="button button-quiet button-small"
                             disabled={isUpdating}
-                            onClick={() => setConfirmingHubId('')}
+                            onClick={() => setConfirmHubAction(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+
+                      {isConfirmingRemove && (
+                        <div className="confirm-inline" role="group" aria-label={`Confirm removal for ${hub.name}`}>
+                          <span className="confirm-prompt">Remove {hub.name}?</span>
+                          <button
+                            type="button"
+                            className="button button-danger-solid button-small"
+                            disabled={isUpdating}
+                            onClick={() => handleRemoveHub(hub)}
+                          >
+                            {isUpdating ? 'Removing...' : 'Confirm remove'}
+                          </button>
+                          <button
+                            type="button"
+                            className="button button-quiet button-small"
+                            disabled={isUpdating}
+                            onClick={() => setConfirmHubAction(null)}
                           >
                             Cancel
                           </button>

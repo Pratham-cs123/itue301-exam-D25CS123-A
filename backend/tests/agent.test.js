@@ -411,5 +411,83 @@ describe('SwiftParcel Agent Module & Integration Tests', () => {
       });
       assert.equal(missingRes.status, 404);
     });
+
+    it('allows agent to add and remove a hub, invalidates cache, blocks customer access, and protects hubs in use', async () => {
+      // Customer cannot add or remove hubs
+      const custAdd = await api('/api/v1/hubs', {
+        method: 'POST',
+        token: customerToken,
+        body: { name: 'Rajkot Hub', city: 'Rajkot', pincode: '360001' },
+      });
+      assert.equal(custAdd.status, 403);
+
+      const custDel = await api(`/api/v1/hubs/${inactiveHub._id}`, {
+        method: 'DELETE',
+        token: customerToken,
+      });
+      assert.equal(custDel.status, 403);
+
+      // Invalid payload rejected
+      const badCreate = await api('/api/v1/hubs', {
+        method: 'POST',
+        token: agentToken,
+        body: { name: 'Bad Hub', city: 'Rajkot', pincode: '123' },
+      });
+      assert.equal(badCreate.status, 400);
+
+      // Prime cache first
+      await api('/api/v1/hubs');
+      const hitBefore = await api('/api/v1/hubs');
+      assert.equal(hitBefore.headers.get('x-cache'), 'HIT');
+
+      // Agent creates hub
+      const createdRes = await api('/api/v1/hubs', {
+        method: 'POST',
+        token: agentToken,
+        body: { name: 'Rajkot Hub', city: 'Rajkot', pincode: '360001', isOperational: true },
+      });
+      assert.equal(createdRes.status, 201);
+      const newHubId = createdRes.body.data.hub._id;
+
+      // Duplicate hub name rejected
+      const dupRes = await api('/api/v1/hubs', {
+        method: 'POST',
+        token: agentToken,
+        body: { name: 'Rajkot Hub', city: 'Rajkot', pincode: '360001' },
+      });
+      assert.equal(dupRes.status, 409);
+
+      // Cache invalidated after create
+      const afterCreate = await api('/api/v1/hubs');
+      assert.equal(afterCreate.headers.get('x-cache'), 'MISS');
+      assert.ok(afterCreate.body.data.hubs.some((h) => h._id === newHubId));
+
+      // Cannot delete hub referenced by existing parcels
+      const inUseDel = await api(`/api/v1/hubs/${activeHub._id}`, {
+        method: 'DELETE',
+        token: agentToken,
+      });
+      assert.equal(inUseDel.status, 409);
+
+      // Invalid/missing IDs on DELETE
+      const badDelId = await api('/api/v1/hubs/not-valid-id', { method: 'DELETE', token: agentToken });
+      assert.equal(badDelId.status, 400);
+      const missingDelId = await api(`/api/v1/hubs/${new mongoose.Types.ObjectId().toString()}`, {
+        method: 'DELETE',
+        token: agentToken,
+      });
+      assert.equal(missingDelId.status, 404);
+
+      // Agent removes unused hub and invalidates cache
+      const delRes = await api(`/api/v1/hubs/${newHubId}`, {
+        method: 'DELETE',
+        token: agentToken,
+      });
+      assert.equal(delRes.status, 200);
+
+      const afterDelete = await api('/api/v1/hubs');
+      assert.equal(afterDelete.headers.get('x-cache'), 'MISS');
+      assert.ok(!afterDelete.body.data.hubs.some((h) => h._id === newHubId));
+    });
   });
 });

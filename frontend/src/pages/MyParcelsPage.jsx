@@ -13,6 +13,7 @@ export default function MyParcelsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -39,9 +40,15 @@ export default function MyParcelsPage() {
     return () => { active = false; };
   }, [token, logout, navigate]);
 
-  const filteredParcels = statusFilter === 'All'
-    ? parcels
-    : parcels.filter((parcel) => parcel.status === statusFilter);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredParcels = parcels.filter((parcel) => {
+    const matchesStatus = statusFilter === 'All' || parcel.status === statusFilter;
+    const matchesSearch = !normalizedSearch
+      || parcel.trackingId.toLowerCase().includes(normalizedSearch)
+      || (parcel.destinationCity || '').toLowerCase().includes(normalizedSearch)
+      || (parcel.originHubId?.name || '').toLowerCase().includes(normalizedSearch);
+    return matchesStatus && matchesSearch;
+  });
 
   async function cancelParcel(trackingId) {
     const selected = parcels.find((parcel) => parcel.trackingId === trackingId);
@@ -66,22 +73,31 @@ export default function MyParcelsPage() {
 
   return (
     <section className="content-wrap">
-      <header className="page-intro page-intro-row">
-        <div>
-          <h1>My parcels</h1>
-          <p>Parcels booked with this account.</p>
-        </div>
+      <header className="page-intro">
+        <h1>My parcels</h1>
+        <p>Parcels booked with this account.</p>
+      </header>
+      <div className="agent-controls">
+        <label className="search-label">
+          Search parcels
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search tracking ID, destination, or hub..."
+          />
+        </label>
         <label className="filter-label">Status
           <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
             {statuses.map((status) => <option key={status} value={status}>{status === 'All' ? 'All statuses' : status.replaceAll('-', ' ')}</option>)}
           </select>
         </label>
-      </header>
+      </div>
       {loading && <p className="loading-panel" role="status">Loading parcels...</p>}
       {!loading && error && <p className="alert alert-error" role="alert">{error}</p>}
       {!loading && !error && filteredParcels.length === 0 && (
         <section className="empty-state">
-          <h2>{parcels.length ? 'No parcels match this status.' : "You haven't booked any parcels yet."}</h2>
+          <h2>{parcels.length ? 'No parcels match your search or status filter.' : "You haven't booked any parcels yet."}</h2>
         </section>
       )}
       {!loading && !error && filteredParcels.length > 0 && (
