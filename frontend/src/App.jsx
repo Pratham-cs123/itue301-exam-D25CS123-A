@@ -21,7 +21,7 @@ export default function App() {
             path="/agent"
             element={(
               <ProtectedRoute requiredRole="agent" redirectTo="/my-parcels">
-                <Suspense fallback={<div className="panel loading-panel">Loading agent tools…</div>}>
+                <Suspense fallback={<div className="panel loading-panel">Loading agent tools...</div>}>
                   <AgentPanel />
                 </Suspense>
               </ProtectedRoute>
@@ -30,7 +30,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="site-footer">SwiftParcel <span>·</span> Every parcel has a story.</footer>
+      <footer className="site-footer">SwiftParcel</footer>
     </>
   );
 }

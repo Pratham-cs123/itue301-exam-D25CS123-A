@@ -31,11 +31,16 @@ connectDB()
         console.error(`[SERVER] Could not listen on port ${port}: ${error.message}`);
       }
       hubCache.close();
-      mongoose.disconnect().finally(() => { process.exitCode = 1; });
+      mongoose.disconnect()
+        .catch((disconnectError) => console.error(`[DB] Disconnect failed: ${disconnectError.message}`))
+        .finally(() => { process.exitCode = 1; });
     });
   })
   .catch((error) => {
     console.error(`[SERVER] ${error.message}`);
-    process.exitCode = 1;
+    hubCache.close();
+    mongoose.disconnect()
+      .catch((disconnectError) => console.error(`[DB] Disconnect failed: ${disconnectError.message}`))
+      .finally(() => { process.exitCode = 1; });
   });
 
