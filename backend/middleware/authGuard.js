@@ -9,6 +9,9 @@ module.exports = function authGuard(req, res, next) {
 
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
+    if (!payload?.id || !payload?.role) {
+      return res.status(401).json({ success: false, message: 'Token payload is invalid.' });
+    }
     req.user = { id: payload.id, role: payload.role };
     return next();
   } catch {

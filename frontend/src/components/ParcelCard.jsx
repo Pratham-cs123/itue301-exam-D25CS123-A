@@ -6,28 +6,29 @@ const statusColors = {
   cancelled: 'grey',
 };
 
-const prettyStatus = (status = '') => status.replaceAll('-', ' ');
+const readableStatus = (status = '') => status.replaceAll('-', ' ');
 
 export default function ParcelCard({ trackingId, destinationCity, weightKg, serviceType, status, charge, onCancel }) {
   const color = statusColors[status] || 'grey';
+
   return (
     <article className="parcel-card">
       <div className="parcel-card-top">
         <div>
-          <p className="eyebrow">Tracking ID</p>
-          <h3 className="tracking-id">{trackingId}</h3>
+          <span className="field-label">Tracking ID</span>
+          <h2 className="tracking-id">{trackingId}</h2>
         </div>
-        <span className={`status-pill status-${color}`}>{prettyStatus(status)}</span>
+        <span className={`status-pill status-${color}`}>{readableStatus(status)}</span>
       </div>
-      <div className="parcel-facts">
-        <div><span>Destination</span><strong>{destinationCity}</strong></div>
-        <div><span>Weight</span><strong>{weightKg} kg</strong></div>
-        <div><span>Service</span><strong>{serviceType}{serviceType === 'express' && <em className="express-tag">EXPRESS</em>}</strong></div>
-        <div><span>Charge</span><strong>₹{charge}</strong></div>
-      </div>
+      <dl className="parcel-facts">
+        <div><dt>Destination</dt><dd>{destinationCity}</dd></div>
+        <div><dt>Weight</dt><dd>{weightKg} kg</dd></div>
+        <div><dt>Service</dt><dd>{serviceType}{serviceType === 'express' && <span className="express-tag">EXPRESS</span>}</dd></div>
+        <div><dt>Charge</dt><dd>{'\u20B9'}{charge}</dd></div>
+      </dl>
       {status === 'booked' && (
         <div className="parcel-actions">
-          <button type="button" className="button button-outline button-small" onClick={() => onCancel?.(trackingId)}>Cancel parcel</button>
+          <button type="button" className="button button-outline button-small" onClick={() => onCancel?.(trackingId)}>Cancel booking</button>
         </div>
       )}
     </article>

@@ -9,7 +9,7 @@ SwiftParcel is a courier booking and tracking app built for ITUE301 Set A with R
 
 ## Configure and run
 
-1. Copy `.env.example` to `backend/.env` and set `MONGO_URI`, a long random `JWT_SECRET`, and `PORT`.
+1. Copy `backend/.env.example` to `backend/.env` and set `MONGO_URI`, a long random `JWT_SECRET`, and `PORT`.
 2. Copy `frontend/.env.example` to `frontend/.env`. Change `VITE_API_URL` if the backend is not at `http://localhost:5000/api/v1`.
 3. In `backend/`, run `npm install`, then `npm run seed` to create three sample hubs. Start the API with `npm start` (or `node server.js`).
 4. In a second terminal, run `npm install` and `npm run dev` from `frontend/`; open the Vite URL printed in the terminal.
@@ -18,13 +18,13 @@ The backend listens on `PORT` (5000 by default). The Vite frontend uses `VITE_AP
 
 ### MongoDB setup
 
-Start MongoDB locally and use `mongodb://127.0.0.1:27017/swiftparcel`, or create an Atlas database and put its connection string in `backend/.env`. Run `npm run seed` after configuring the backend. The seed script upserts Ahmedabad Central and Vadodara Hub as operational, and Surat South as non-operational.
+Start MongoDB locally and use `mongodb://127.0.0.1:27017/swiftparcel`, or create an Atlas database and put its connection string in `backend/.env`. Run `npm run seed` after configuring the backend. The seed script upserts Ahmedabad Central and Vadodara Hub as operational, and Surat South as non-operational. The MongoDB collections are named `Customer`, `Hub`, and `Parcel`; startup renames the earlier plural collection names if it finds them and the exact-name collection is absent.
 
 To create an agent, register a normal account, then promote that account in `mongosh`:
 
 ```javascript
 use swiftparcel
-db.customers.updateOne({ email: "agent@example.com" }, { $set: { role: "agent" } })
+db.Customer.updateOne({ email: "agent@example.com" }, { $set: { role: "agent" } })
 ```
 
 Sign in again to receive an agent token. Public registration always creates a customer account.
@@ -56,10 +56,10 @@ Run `npm run build` from `frontend/` for each measurement. The baseline row is b
 
 | Build | Main JS bundle | AgentPanel chunk |
 | --- | ---: | ---: |
-| Before lazy loading | 179.04 kB | Included in main bundle |
-| After lazy loading | 179.57 kB | 0.62 kB |
+| Before lazy loading | 186.49 kB | Included in main bundle |
+| After lazy loading | 177.51 kB | 10.08 kB |
 
-The direct-import and lazy-load builds were both run with Vite 5.4.21. The main entry is 0.53 kB larger because this AgentPanel is a very small placeholder, while Vite emits its own `AgentPanel-*.js` chunk. The build output and a browser Network panel capture under Slow 3G should be included in the PDF report. The Network capture should show the AgentPanel chunk loading only when `/agent` is opened.
+The direct-import and lazy-load builds were both run with Vite 5.4.21 after the UI update. Lazy loading reduced the entry bundle by 8.98 kB and emitted `AgentPanel-*.js` separately. The browser Network panel capture under Slow 3G should be included in the PDF report and should show the chunk loading only when `/agent` is opened. Capture the requested Network screenshot manually; it is not included in this repository.
 
 ### Hub cache timings
 
@@ -67,10 +67,17 @@ The direct-import and lazy-load builds were both run with Vite 5.4.21. The main 
 
 | Request | 1 | 2 | 3 | Average |
 | --- | ---: | ---: | ---: | ---: |
-| MISS (ms) | 3.35 | 3.63 | 1.92 | 2.97 |
-| HIT (ms) | 0.42 | 0.47 | 0.35 | 0.41 |
+| MISS (ms) | 4.63 | 2.45 | 2.48 | 3.19 |
+| HIT (ms) | 0.49 | 0.67 | 1.02 | 0.73 |
 
-These are local `requestLogger` processing times from three cache-invalidated MISS requests and three following HIT requests; the `X-Cache` header was checked on each response. In this run the cache lowered average server processing time from 2.97 ms to 0.41 ms; Postman round-trip timings can vary with machine and network load. Include a Postman screenshot of the MISS and HIT headers in the PDF report.
+These are local `requestLogger` processing times from three cache-invalidated MISS requests and three following HIT requests; the `X-Cache` header was checked on each response. In this run the cache lowered average server processing time from 3.19 ms to 0.73 ms. They are server-side timings, not Postman round-trip timings.
+
+| Postman request time (ms) | 1 | 2 | 3 | Average |
+| --- | ---: | ---: | ---: | ---: |
+| MISS | Pending manual measurement | Pending manual measurement | Pending manual measurement | Pending manual measurement |
+| HIT | Pending manual measurement | Pending manual measurement | Pending manual measurement | Pending manual measurement |
+
+Record those round-trip values in Postman and capture the `X-Cache` headers for the report. Do not copy the server logger values into this table.
 
 ### Background notification
 
@@ -82,4 +89,4 @@ With three backend instances, each process has its own node-cache, so a cache fi
 
 ## Report screenshots
 
-Save the required screenshots in `D25CS123_SetA_Report.pdf`: parcel cards and filter, a successful parcel booking, a 400/409 response, the build and lazy-load Network evidence, cache headers, asynchronous notification logs, and the saved MongoDB parcel document. Do not include credentials or a real `.env` file in the public repository.
+Save the required screenshots in `D25CS123_SetA_Report.pdf`: parcel cards and filter, a successful parcel booking, a 400/409 response, the build and lazy-load Network evidence, cache headers, asynchronous notification logs, and the saved MongoDB parcel document. The DevTools Slow 3G, Postman round-trip, and MongoDB Compass screenshots must be captured manually. Do not include credentials or a real `.env` file in the public repository.

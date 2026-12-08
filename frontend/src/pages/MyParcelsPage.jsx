@@ -4,6 +4,7 @@ import ParcelCard from '../components/ParcelCard.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+const statuses = ['All', 'booked', 'in-transit', 'out-for-delivery', 'delivered', 'cancelled'];
 
 export default function MyParcelsPage() {
   const { token, logout } = useAuth();
@@ -56,29 +57,38 @@ export default function MyParcelsPage() {
         return;
       }
       const body = await response.json();
-      if (!response.ok) throw new Error(body.message || 'Could not cancel parcel.');
+      if (!response.ok) throw new Error(body.message || 'Could not cancel the booking.');
       setParcels((current) => current.map((parcel) => parcel._id === selected._id ? { ...parcel, ...body.data.parcel } : parcel));
     } catch (requestError) {
-      setError(requestError.message || 'Could not cancel parcel. Please try again.');
+      setError(requestError.message || 'Could not cancel the booking.');
     }
   }
 
   return (
     <section className="content-wrap">
-      <div className="page-intro page-intro-row">
-        <div><p className="eyebrow">YOUR DELIVERIES</p><h1>My <span>parcels.</span></h1><p>Every update, all in one place.</p></div>
-        <label className="filter-label">Filter by status
+      <header className="page-intro page-intro-row">
+        <div>
+          <h1>My parcels</h1>
+          <p>Parcels booked with this account.</p>
+        </div>
+        <label className="filter-label">Status
           <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            {['All', 'booked', 'in-transit', 'out-for-delivery', 'delivered', 'cancelled'].map((status) => <option key={status} value={status}>{status === 'All' ? 'All statuses' : status.replaceAll('-', ' ')}</option>)}
+            {statuses.map((status) => <option key={status} value={status}>{status === 'All' ? 'All statuses' : status.replaceAll('-', ' ')}</option>)}
           </select>
         </label>
-      </div>
-      {loading && <div className="panel empty-state"><span className="spinner" /> Loading your parcels…</div>}
+      </header>
+      {loading && <p className="loading-panel" role="status">Loading parcels...</p>}
       {!loading && error && <p className="alert alert-error" role="alert">{error}</p>}
       {!loading && !error && filteredParcels.length === 0 && (
-        <div className="panel empty-state"><span className="empty-icon">□</span><h2>{parcels.length ? 'No parcels in this status.' : 'Your next delivery starts here.'}</h2><p>{parcels.length ? 'Choose another filter to see more.' : 'Book a parcel and we’ll keep you posted along the way.'}</p></div>
+        <section className="empty-state">
+          <h2>{parcels.length ? 'No parcels match this status.' : "You haven't booked any parcels yet."}</h2>
+        </section>
       )}
-      {!loading && !error && filteredParcels.length > 0 && <div className="parcel-list">{filteredParcels.map((parcel) => <ParcelCard key={parcel._id} {...parcel} onCancel={cancelParcel} />)}</div>}
+      {!loading && !error && filteredParcels.length > 0 && (
+        <div className="parcel-list">
+          {filteredParcels.map((parcel) => <ParcelCard key={parcel._id} {...parcel} onCancel={cancelParcel} />)}
+        </div>
+      )}
     </section>
   );
 }
