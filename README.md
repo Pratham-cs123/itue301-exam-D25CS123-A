@@ -87,6 +87,3 @@ Booking emits `parcel-booked` after saving the parcel. The listener simulates a 
 
 With three backend instances, each process has its own node-cache, so a cache fill or invalidation on one instance does not update the other two. Replace it with Redis or another shared cache. The in-process EventEmitter reaches only the instance that accepted the request; replace it with a durable shared queue such as RabbitMQ or Kafka. Shared services keep the API instances stateless, so a load balancer can send each request to any instance.
 
-## Report screenshots
-
-Save the required screenshots in `D25CS123_SetA_Report.pdf`: parcel cards and filter, a successful parcel booking, a 400/409 response, the build and lazy-load Network evidence, cache headers, asynchronous notification logs, and the saved MongoDB parcel document. The DevTools Slow 3G, Postman round-trip, and MongoDB Compass screenshots must be captured manually. Do not include credentials or a real `.env` file in the public repository.
